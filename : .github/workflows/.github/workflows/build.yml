@@ -1,1 +1,165 @@
 
+
+name: Build Aviator History Analyzer APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/example/aviator
+          mkdir -p app/src/main
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "AviatorHistoryAnalyzer"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.example.aviator'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.example.aviator'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="Aviator History Analyzer">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/example/aviator/MainActivity.java <<'EOF'
+          package com.example.aviator;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.graphics.Color;
+          import android.view.Gravity;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+
+                  LinearLayout layout = new LinearLayout(this);
+                  layout.setOrientation(1);
+                  layout.setGravity(Gravity.CENTER);
+                  layout.setPadding(24,24,24,24);
+                  layout.setBackgroundColor(Color.rgb(25,0,0));
+
+                  TextView title = new TextView(this);
+                  title.setText("AVIATOR HISTORY ANALYZER");
+                  title.setTextColor(Color.RED);
+                  title.setTextSize(24);
+                  title.setGravity(Gravity.CENTER);
+
+                  EditText input = new EditText(this);
+                  input.setHint("Enter multipliers: 1.5, 2.0, 3.5");
+                  input.setTextColor(Color.WHITE);
+                  input.setHintTextColor(Color.LTGRAY);
+
+                  Button button = new Button(this);
+                  button.setText("ANALYZE HISTORY");
+
+                  TextView result = new TextView(this);
+                  result.setTextColor(Color.WHITE);
+                  result.setTextSize(18);
+
+                  button.setOnClickListener(v -> {
+                      String[] values = input.getText().toString().split(",");
+                      double sum = 0;
+                      int count = 0;
+                      for (String value : values) {
+                          try {
+                              sum += Double.parseDouble(value.trim());
+                              count++;
+                          } catch (Exception ignored) {}
+                      }
+                      result.setText(count == 0 ? "Enter valid multipliers" :
+                          "Rounds analyzed: " + count +
+                          "\nAverage multiplier: " +
+                          String.format("%.2f", sum/count) + "x");
+                  });
+
+                  layout.addView(title);
+                  layout.addView(input);
+                  layout.addView(button);
+                  layout.addView(result);
+                  setContentView(layout);
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aviator-History-Analyzer-APK
+          path: app/build/outputs/apk/debug/*.apk
